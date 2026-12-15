@@ -123,9 +123,13 @@ saving — a stale browser form re-submits old values.
 ## Backup / restore of the original firmware
 
 The device previously ran the NoPorts CYD firmware. A full 16 MB flash dump
-(including its settings/NVS) is in [backup/](backup/) with restore
-instructions — restoring it returns the device to exactly its pre-woodpecker
-state.
+(including its settings/NVS) is kept **locally only** in `backup/` — the
+folder is gitignored because the dump contains WiFi credentials and keys.
+Restore with:
+
+```bash
+esptool --port /dev/cu.usbmodem2101 --baud 921600 write-flash 0 backup/cyd-s3-full-flash-20261213.bin
+```
 
 ## Hardware notes
 

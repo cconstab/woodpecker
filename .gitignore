@@ -1,4 +1,4 @@
 firmware/.pio/
 .DS_Store
-# flash dump contains WiFi creds + atSign keys — never commit
-backup/*.bin
+# local flash backup of the original firmware — never commit
+backup/
