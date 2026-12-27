@@ -131,7 +131,8 @@ static bool faintTick(uint32_t now) {
                   lastCorrPct, faintHz, peak, noiseFloor);
 
   if (lastCorrPct >= config.faintCorr) {
-    if (++faintStreak >= FAINT_STREAK) {
+    bool strong = lastCorrPct >= config.faintCorr + FAINT_STRONG_MARGIN;
+    if (strong || ++faintStreak >= FAINT_STREAK) {
       faintStreak = 0;
       faintHoldUntil = now + 10000;  // no refire bursts if the HA call fails
       return true;
@@ -321,6 +322,36 @@ static bool isDrumming(uint32_t now) {
   if (cv > IOI_REGULARITY) return false;
 
   Serial.printf("[detect] %d strikes, mean IOI %.0f ms, cv %.2f\n", k, mean, cv);
+  return true;
+}
+
+// Slow work-tapping (Acorn Woodpecker hole drilling): 8+ shape-gated taps
+// in 5 s, spaced 150-700 ms, loosely regular. Far slower than drumming.
+static bool isTapping(uint32_t now) {
+  uint32_t t[MAX_ONSETS];
+  int k = 0;
+  for (int i = 0; i < onsetCount; i++) {
+    int idx = (onsetHead - onsetCount + i + MAX_ONSETS) % MAX_ONSETS;
+    if (now - onsetTimes[idx] <= TAP_WINDOW_MS) t[k++] = onsetTimes[idx];
+  }
+  if (k < TAP_MIN_COUNT) return false;
+
+  int m = k - 1;
+  float mean = 0;
+  float ioi[MAX_ONSETS];
+  for (int i = 0; i < m; i++) {
+    ioi[i] = (float)(t[i + 1] - t[i]);
+    if (ioi[i] < TAP_MIN_IOI_MS || ioi[i] > TAP_MAX_IOI_MS) return false;
+    mean += ioi[i];
+  }
+  mean /= m;
+  float var = 0;
+  for (int i = 0; i < m; i++) var += (ioi[i] - mean) * (ioi[i] - mean);
+  float cv = sqrtf(var / m) / mean;
+  if (cv > TAP_MAX_CV) return false;
+
+  Serial.printf("[detect] tapping: %d taps, mean gap %.0f ms, cv %.2f\n", k,
+                mean, cv);
   return true;
 }
 
@@ -554,7 +585,8 @@ void loop() {
     case ScareState::IDLE: {
       bool drum = isDrumming(now);
       bool faint = !drum && faintTick(now);
-      if (drum || faint) {
+      bool tap = !drum && !faint && config.tapDetect && isTapping(now);
+      if (drum || faint || tap) {
         uiWake();
         if (nightHold()) {
           static uint32_t lastNightLog = 0;
@@ -569,9 +601,12 @@ void loop() {
         if (drum)
           uiLog("DETECT #%lu -> switch ON %ds", (unsigned long)detections,
                 config.onTimeS);
-        else
+        else if (faint)
           uiLog("FAINT #%lu corr %d%% %.0f/s -> ON", (unsigned long)detections,
                 lastCorrPct, faintHz);
+        else
+          uiLog("TAPPING #%lu (drilling) -> ON %ds", (unsigned long)detections,
+                config.onTimeS);
         if (haSwitch(true)) {
           scareState = ScareState::SCARING;
         } else {

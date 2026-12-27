@@ -15,6 +15,7 @@ struct AppConfig {
   int minEnergy = 200;       // absolute impulse trigger level (set by Calibrate)
   int screenOffMin = 5;      // backlight off after idle minutes (0 = never)
   int faintCorr = 55;        // faint detector: min rhythm correlation % (0 = off)
+  bool tapDetect = true;     // slow work-tapping detector (hole drilling)
 };
 
 extern AppConfig config;

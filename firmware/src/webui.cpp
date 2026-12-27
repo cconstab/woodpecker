@@ -61,6 +61,9 @@ the trigger level is set to a third of your loudest knock.</small>
 <label>Faint-drumming sensitivity <small>(min rhythm correlation %, 0 = off;
 lower = more sensitive, more false-positive risk; live value shows above)</small></label>
 <input name=faint type=number min=0 max=95 step=5 value="%FAINT%">
+<label><input type=checkbox name=tap value=1 style="width:auto" %TAP%>
+Detect slow work-tapping <small>(Acorn Woodpecker hole drilling, 1.5-6 taps/s;
+also resembles human hammering, so turn off during DIY)</small></label>
 <label><input type=checkbox name=dayonly value=1 style="width:auto" %DAYONLY%>
 Daylight only &mdash; never switch on between sunset and sunrise
 <small>(sun times come from Home Assistant for your home location)</small></label>
@@ -99,6 +102,7 @@ static void handleRoot() {
   page.replace("%MINOT%", String(SCARE_ON_MIN_S));
   page.replace("%MAXOT%", String(SCARE_ON_MAX_S));
   page.replace("%DAYONLY%", config.daylightOnly ? "checked" : "");
+  page.replace("%TAP%", config.tapDetect ? "checked" : "");
   page.replace("%MINEN%", String(config.minEnergy));
   page.replace("%SCROFF%", String(config.screenOffMin));
   page.replace("%FAINT%", String(config.faintCorr));
@@ -119,6 +123,7 @@ static void handleSave() {
     config.onTimeS = constrain(server.arg("ontime").toInt(),
                                SCARE_ON_MIN_S, SCARE_ON_MAX_S);
   config.daylightOnly = server.hasArg("dayonly");
+  config.tapDetect = server.hasArg("tap");
   if (server.hasArg("minen"))
     config.minEnergy = constrain(server.arg("minen").toInt(), 40, 8000);
   if (server.hasArg("scroff"))

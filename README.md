@@ -33,9 +33,18 @@ Woodpecker drumming is a burst of sharp, broadband knocks at a very regular
    16/s`. Sensitivity (minimum correlation %, default 55, 0 = off) is on
    the web page, which also shows the live rhythm %. Detection energy is
    band-limited to ~1–4 kHz where a distant knock's click lives; mic gain
-   runs at 36 dB. Bench-verified with synthesized drumming from speakers:
-   detected at correct cadence down to ~2.7x the noise floor, coughs and
-   speech ignored.
+   runs at 36 dB.
+5. **Slow work-tapping** (Acorn Woodpeckers drilling acorn-storage holes):
+   8+ shape-gated taps within 5 s at 150–700 ms spacing, loose regularity.
+   Web-togglable, since the pattern also matches human hammering — turn it
+   off during DIY.
+
+Validated on the bench against **real recordings** (Wikimedia Commons)
+played through speakers: Great Spotted, Black and Downy Woodpecker drumming
+all detected at correct cadence (the short ~0.6 s rolls of real birds drove
+the 1.5 s correlation window and strong-single rule); synthesized drilling
+taps detected; real speech, synthesized coughs and Acorn-Woodpecker-style
+calls all ignored.
 
 On detection: `switch.turn_on` → noise machine runs for the configured
 on-time (extended if drumming continues) → `switch.turn_off` → 30 s cooldown

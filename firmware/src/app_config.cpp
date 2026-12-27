@@ -18,6 +18,7 @@ void configLoad() {
   config.minEnergy = constrain(prefs.getInt("minen", ONSET_MIN_ENERGY), 40, 8000);
   config.screenOffMin = constrain(prefs.getInt("scroff", 5), 0, 720);
   config.faintCorr = constrain(prefs.getInt("faint", 55), 0, 95);
+  config.tapDetect = prefs.getBool("tap", true);
 }
 
 void configSave() {
@@ -31,4 +32,5 @@ void configSave() {
   prefs.putInt("minen", config.minEnergy);
   prefs.putInt("scroff", config.screenOffMin);
   prefs.putInt("faint", config.faintCorr);
+  prefs.putBool("tap", config.tapDetect);
 }

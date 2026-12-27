@@ -47,11 +47,29 @@
 // correlation over ~2 s adds up ~15 strikes of signal, like the human ear
 // locking onto the rhythm. Sensitivity (min correlation) is set in the web UI.
 // ---------------------------------------------------------------------------
-#define FAINT_WIN_FRAMES       256    // envelope window: 256 x 8 ms = 2.05 s
+#define FAINT_WIN_FRAMES       192    // envelope window: 192 x 8 ms = 1.54 s —
+                                      // real rolls are short (~0.6 s for Great
+                                      // Spotted); a long window dilutes them
 #define FAINT_LAG_MIN          5      // 40 ms  -> 25 strikes/s max
 #define FAINT_LAG_MAX          16     // 128 ms ->  8 strikes/s min
 #define FAINT_RUN_MS           250    // how often the correlator runs
-#define FAINT_STREAK           2      // consecutive hits required to detect
+// ---------------------------------------------------------------------------
+// Slow work-tapping (Acorn Woodpecker drilling storage holes): sustained
+// taps at 1.5-6/s, far slower than drumming. Same impulse-shape gate as
+// strikes, so vocal calls and speech cannot qualify. Web-togglable: the
+// pattern is close to human hammering.
+// ---------------------------------------------------------------------------
+#define TAP_MIN_IOI_MS         150    // just above the drumming band
+#define TAP_MAX_IOI_MS         700
+#define TAP_MIN_COUNT          8      // taps needed within the window
+#define TAP_WINDOW_MS          5000
+#define TAP_MAX_CV             0.8f   // drilling is irregular; allow much more
+                                      // spacing variance than drumming
+
+#define FAINT_STREAK           2      // consecutive hits required to detect...
+#define FAINT_STRONG_MARGIN    10     // ...unless one window scores this far
+                                      // above the threshold: a real roll is
+                                      // over before a second window confirms
 #define MIN_IOI_MS             30     // fastest drumming ~33 strikes/s
 #define MAX_IOI_MS             150    // slowest tapping we accept
 #define MIN_STRIKES            5      // impulses needed within the window
