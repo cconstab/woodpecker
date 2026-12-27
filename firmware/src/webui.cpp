@@ -28,7 +28,7 @@ small{color:#888}label{display:block;margin-top:8px}
 <h1>Woodpecker Detector</h1>
 <div id=st>
  <div>State: <b id=state>-</b> &nbsp; Detections: <b id=det>-</b></div>
- <div><small>noise floor <span id=floor>-</span> &middot; trigger <span id=trig>-</span> &middot; on-time <span id=ot>-</span>s &middot; sun <span id=sun>-</span> &middot; IP <span id=ip>-</span></small></div>
+ <div><small>noise floor <span id=floor>-</span> &middot; trigger <span id=trig>-</span> &middot; rhythm <span id=corr>-</span>% &middot; on-time <span id=ot>-</span>s &middot; sun <span id=sun>-</span> &middot; IP <span id=ip>-</span></small></div>
 </div>
 <div class=row>
  <button onclick="act('teston')">Test switch ON</button>
@@ -58,6 +58,9 @@ the trigger level is set to a third of your loudest knock.</small>
 <input name=minen type=number min=40 max=8000 step=10 value="%MINEN%">
 <label>Screen off after <small>(minutes of no touch; 0 = always on; detections wake it)</small></label>
 <input name=scroff type=number min=0 max=720 step=1 value="%SCROFF%">
+<label>Faint-drumming sensitivity <small>(min rhythm correlation %, 0 = off;
+lower = more sensitive, more false-positive risk; live value shows above)</small></label>
+<input name=faint type=number min=0 max=95 step=5 value="%FAINT%">
 <label><input type=checkbox name=dayonly value=1 style="width:auto" %DAYONLY%>
 Daylight only &mdash; never switch on between sunset and sunrise
 <small>(sun times come from Home Assistant for your home location)</small></label>
@@ -73,7 +76,7 @@ function poll(){fetch('/api/status').then(r=>r.json()).then(j=>{
  state.textContent=j.state;state.className=j.state=='SCARING'?'bad':'ok';
  det.textContent=j.detections;floor.textContent=j.floor;
  ot.textContent=j.ontime;ip.textContent=j.ip;sun.textContent=j.sun;
- trig.textContent=j.trigger}).catch(()=>{})}
+ trig.textContent=j.trigger;corr.textContent=j.corr}).catch(()=>{})}
 setInterval(poll,2000);poll();
 </script></body></html>)HTML";
 
@@ -98,6 +101,7 @@ static void handleRoot() {
   page.replace("%DAYONLY%", config.daylightOnly ? "checked" : "");
   page.replace("%MINEN%", String(config.minEnergy));
   page.replace("%SCROFF%", String(config.screenOffMin));
+  page.replace("%FAINT%", String(config.faintCorr));
   server.send(200, "text/html", page);
 }
 
@@ -119,6 +123,8 @@ static void handleSave() {
     config.minEnergy = constrain(server.arg("minen").toInt(), 40, 8000);
   if (server.hasArg("scroff"))
     config.screenOffMin = constrain(server.arg("scroff").toInt(), 0, 720);
+  if (server.hasArg("faint"))
+    config.faintCorr = constrain(server.arg("faint").toInt(), 0, 95);
   configSave();
 
   if (wifiChanged) {
@@ -138,10 +144,11 @@ static void handleStatus() {
   char buf[224];
   snprintf(buf, sizeof(buf),
            "{\"state\":\"%s\",\"detections\":%lu,\"floor\":%d,\"ontime\":%d,"
-           "\"ip\":\"%s\",\"sun\":\"%s\",\"trigger\":%d}",
+           "\"ip\":\"%s\",\"sun\":\"%s\",\"trigger\":%d,\"corr\":%d}",
            detectorStateName(), (unsigned long)detectorDetections(),
            (int)detectorNoiseFloor(), config.onTimeS, netIp().c_str(),
-           detectorDaylight() ? "up" : "down", config.minEnergy);
+           detectorDaylight() ? "up" : "down", config.minEnergy,
+           detectorFaintCorr());
   server.send(200, "application/json", buf);
 }
 

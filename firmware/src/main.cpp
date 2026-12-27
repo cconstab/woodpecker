@@ -60,6 +60,88 @@ static uint32_t lastSunPollMs = 0;
 
 static bool nightHold() { return config.daylightOnly && !sunAbove; }
 
+// ------------------------------------------------------ faint drumming ----
+// Autocorrelate the 2 s band-energy envelope: drumming at 8-25 strikes/s
+// shows a periodic peak even when single strikes stay under the trigger.
+static float envBuf[FAINT_WIN_FRAMES];
+static int envIdx = 0;
+static int faintStreak = 0;
+static int lastCorrPct = 0;   // live debug, shown on the web page
+static float faintHz = 0;
+
+static void envPush(float e) {
+  envBuf[envIdx] = e;
+  envIdx = (envIdx + 1) % FAINT_WIN_FRAMES;
+}
+
+int detectorFaintCorr() { return lastCorrPct; }
+
+static uint32_t faintHoldUntil = 0;
+
+static bool faintTick(uint32_t now) {
+  static uint32_t lastRun = 0;
+  if (config.faintCorr <= 0) return false;
+  if (now < faintHoldUntil) return false;
+  if (now - lastRun < FAINT_RUN_MS) return false;
+  lastRun = now;
+
+  // Onset function, not the raw envelope: positive frame-to-frame energy
+  // increases. A smooth sustained sound (cough, speech, fan) autocorrelates
+  // strongly at short lags just by being smooth; differencing removes that,
+  // leaving only impulsive spikes — rhythm alone can score. (Standard
+  // beat-tracking trick.)
+  float w[FAINT_WIN_FRAMES];
+  float prev = envBuf[envIdx % FAINT_WIN_FRAMES];
+  float mean = 0, peak = 0;
+  for (int i = 0; i < FAINT_WIN_FRAMES; i++) {
+    float cur = envBuf[(envIdx + i) % FAINT_WIN_FRAMES];
+    w[i] = max(0.0f, cur - prev);
+    prev = cur;
+    mean += w[i];
+    peak = max(peak, cur);
+  }
+  mean /= FAINT_WIN_FRAMES;
+  // Need *some* activity above the floor, else we correlate hiss. Kept low:
+  // the rhythm requirement (and 2-window streak) does the discriminating.
+  if (peak < max(noiseFloor * 2.0f, 12.0f)) {
+    lastCorrPct = 0;
+    faintStreak = 0;
+    return false;
+  }
+  float norm = 0;
+  for (int i = 0; i < FAINT_WIN_FRAMES; i++) {
+    w[i] -= mean;
+    norm += w[i] * w[i];
+  }
+  if (norm < 1e-3f) { lastCorrPct = 0; faintStreak = 0; return false; }
+
+  // Normalized autocorrelation over the drumming cadence lags.
+  float best = 0;
+  int bestLag = 0;
+  for (int lag = FAINT_LAG_MIN; lag <= FAINT_LAG_MAX; lag++) {
+    float s = 0;
+    for (int i = 0; i < FAINT_WIN_FRAMES - lag; i++) s += w[i] * w[i + lag];
+    float r = s / norm;
+    if (r > best) { best = r; bestLag = lag; }
+  }
+  lastCorrPct = (int)(best * 100.0f);
+  faintHz = bestLag ? 1000.0f / (bestLag * FRAME_MS) : 0;
+  if (lastCorrPct >= 25)
+    Serial.printf("[faint] corr %d%% %.0f/s peak %.0f floor %.0f\n",
+                  lastCorrPct, faintHz, peak, noiseFloor);
+
+  if (lastCorrPct >= config.faintCorr) {
+    if (++faintStreak >= FAINT_STREAK) {
+      faintStreak = 0;
+      faintHoldUntil = now + 10000;  // no refire bursts if the HA call fails
+      return true;
+    }
+  } else {
+    faintStreak = 0;
+  }
+  return false;
+}
+
 // ---------------------------------------------------------- calibration ----
 // 10 s window where the user demo-drums the wall; the loudest frame sets the
 // absolute trigger to peak/3, so comparable drumming clears it with margin.
@@ -161,7 +243,7 @@ static bool audioInit() {
   }
   es8311_sample_frequency_config(codec, SAMPLE_RATE * 256, SAMPLE_RATE);
   es8311_microphone_config(codec, false);               // analog MEMS mic
-  es8311_microphone_gain_set(codec, ES8311_MIC_GAIN_30DB);
+  es8311_microphone_gain_set(codec, ES8311_MIC_GAIN_36DB);
   es8311_voice_volume_set(codec, 0, nullptr);           // DAC silent
   es8311_voice_mute(codec, true);
   return true;
@@ -176,16 +258,20 @@ static float readFrameEnergy() {
   int frames = got / (2 * sizeof(int16_t));
   if (frames == 0) return 0;
 
-  // One-pole high-pass (~500 Hz at 16 kHz): reject rumble/HVAC/wind,
-  // emphasise broadband "knock" transients.
-  const float R = 0.82f;
+  // Band-pass ~1-4 kHz: a distant knock loses its bassy thump but keeps a
+  // click in this band, while rumble/HVAC/voice energy mostly sits outside
+  // it — better SNR for faint strikes than broadband energy.
+  const float R = 0.72f;   // one-pole high-pass, ~1 kHz corner at 16 kHz
+  const float A = 0.79f;   // one-pole low-pass, ~4 kHz corner
+  static float lpOut = 0;
   float acc = 0;
   for (int i = 0; i < frames; i++) {
     float x = (float)raw[i * 2];  // left slot = codec ADC
     float y = R * (hpPrevOut + x - hpPrevIn);
     hpPrevIn = x;
     hpPrevOut = y;
-    acc += fabsf(y);
+    lpOut += A * (y - lpOut);
+    acc += fabsf(lpOut);
   }
   return acc / frames;
 }
@@ -455,6 +541,7 @@ void loop() {
     inEvent = false;
   }
 
+  envPush(e);
   uiFrame(e, threshold, onset);
 
   if (calibrating) {   // no detection/trigger while measuring the demo
@@ -464,8 +551,10 @@ void loop() {
   }
 
   switch (scareState) {
-    case ScareState::IDLE:
-      if (isDrumming(now)) {
+    case ScareState::IDLE: {
+      bool drum = isDrumming(now);
+      bool faint = !drum && faintTick(now);
+      if (drum || faint) {
         uiWake();
         if (nightHold()) {
           static uint32_t lastNightLog = 0;
@@ -477,8 +566,12 @@ void loop() {
           break;
         }
         detections++;
-        uiLog("DETECT #%lu -> switch ON %ds", (unsigned long)detections,
-              config.onTimeS);
+        if (drum)
+          uiLog("DETECT #%lu -> switch ON %ds", (unsigned long)detections,
+                config.onTimeS);
+        else
+          uiLog("FAINT #%lu corr %d%% %.0f/s -> ON", (unsigned long)detections,
+                lastCorrPct, faintHz);
         if (haSwitch(true)) {
           scareState = ScareState::SCARING;
         } else {
@@ -488,6 +581,7 @@ void loop() {
         onsetCount = 0;
       }
       break;
+    }
 
     case ScareState::SCARING:
       // Re-detection while scaring extends the on-time.
@@ -508,6 +602,7 @@ void loop() {
       if (now - stateSince >= (uint32_t)COOLDOWN_SECONDS * 1000) {
         scareState = ScareState::IDLE;
         onsetCount = 0;
+        faintStreak = 0;
         uiLog("re-armed");
       }
       break;

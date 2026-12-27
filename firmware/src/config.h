@@ -40,6 +40,18 @@
                                       // barking) are rejected and reset the window
 #define RELEASE_RATIO          0.5f   // event ends when energy drops below
                                       // threshold * this (and 3x noise floor)
+
+// ---------------------------------------------------------------------------
+// Faint-drumming detector: autocorrelation of the band energy envelope.
+// Individual strikes too weak for the trigger still leave a periodic ripple;
+// correlation over ~2 s adds up ~15 strikes of signal, like the human ear
+// locking onto the rhythm. Sensitivity (min correlation) is set in the web UI.
+// ---------------------------------------------------------------------------
+#define FAINT_WIN_FRAMES       256    // envelope window: 256 x 8 ms = 2.05 s
+#define FAINT_LAG_MIN          5      // 40 ms  -> 25 strikes/s max
+#define FAINT_LAG_MAX          16     // 128 ms ->  8 strikes/s min
+#define FAINT_RUN_MS           250    // how often the correlator runs
+#define FAINT_STREAK           2      // consecutive hits required to detect
 #define MIN_IOI_MS             30     // fastest drumming ~33 strikes/s
 #define MAX_IOI_MS             150    // slowest tapping we accept
 #define MIN_STRIKES            5      // impulses needed within the window

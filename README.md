@@ -24,6 +24,18 @@ Woodpecker drumming is a burst of sharp, broadband knocks at a very regular
    inter-strike gaps of 30–150 ms **and** regular spacing (coefficient of
    variation ≤0.45). A door slam is one impulse; footsteps and speech are
    too slow or too irregular — only drumming-like cadences pass.
+4. **Faint drumming** (strikes too weak to cross the trigger) is caught by a
+   second path: the 2 s band-energy envelope is turned into an onset
+   function (positive energy jumps only — immune to smooth sounds like
+   coughs and fans) and autocorrelated over the 8–25 strikes/s cadence
+   band. Rhythm sums ~15 strikes of signal the way the ear does; two
+   consecutive confirmations fire the switch, logged as `FAINT #n corr 62%
+   16/s`. Sensitivity (minimum correlation %, default 55, 0 = off) is on
+   the web page, which also shows the live rhythm %. Detection energy is
+   band-limited to ~1–4 kHz where a distant knock's click lives; mic gain
+   runs at 36 dB. Bench-verified with synthesized drumming from speakers:
+   detected at correct cadence down to ~2.7x the noise floor, coughs and
+   speech ignored.
 
 On detection: `switch.turn_on` → noise machine runs for the configured
 on-time (extended if drumming continues) → `switch.turn_off` → 30 s cooldown
